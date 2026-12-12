@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/alexus282/ByeByeRKN-Windows?color=orange" alt="license"></a>
 </p>
 
-<p align="center"><b>0.2.0 — in development</b>. Windows port of the <a href="https://github.com/alexus282/ByeByeRKN">ByeByeRKN Android app</a>.</p>
+<p align="center"><b>0.2.0</b>. Windows port of the <a href="https://github.com/alexus282/ByeByeRKN">ByeByeRKN Android app</a>.</p>
 
 <p align="center"><a href="https://github.com/alexus282/ByeByeRKN-Windows/releases/latest"><b>Download the latest published installer</b></a> · Windows 10/11 x64 · One UAC prompt during installation</p>
 
@@ -182,7 +182,7 @@ netsh interface ipv6 set dnsservers name=ByeByeRKN source=dhcp
 
 ## Development
 
-Architecture, known pitfalls and plans: [DEVELOPMENT.md](DEVELOPMENT.md). Version history: [CHANGELOG.md](CHANGELOG.md). Version 0.2.0 is still being prepared; download links point to the latest published release.
+Architecture, known pitfalls and plans: [DEVELOPMENT.md](DEVELOPMENT.md). Version history: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

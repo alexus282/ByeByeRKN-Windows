@@ -12,7 +12,7 @@
 
 <div dir="rtl">
 
-نسخه **۰٫۲٫۰ در حال توسعه است**. این پروژه نسخه ویندوز [برنامه اندروید ByeByeRKN](https://github.com/alexus282/ByeByeRKN) است.
+نسخه **۰٫۲٫۰**. این پروژه نسخه ویندوز [برنامه اندروید ByeByeRKN](https://github.com/alexus282/ByeByeRKN) است.
 
 [**دریافت آخرین نصب‌کننده منتشرشده**](https://github.com/alexus282/ByeByeRKN-Windows/releases/latest) · ویندوز ۱۰ یا ۱۱، معماری x64 · یک بار تأیید UAC هنگام نصب
 
@@ -217,7 +217,7 @@ netsh interface ipv6 set dnsservers name=ByeByeRKN source=dhcp
 
 ## توسعه
 
-معماری، مشکلات شناخته‌شده و برنامه‌ها در [DEVELOPMENT.md](DEVELOPMENT.md) و تاریخچه نسخه‌ها در [CHANGELOG.md](CHANGELOG.md) هستند. نسخه ۰٫۲٫۰ هنوز در حال آماده‌سازی است؛ پیوندهای دریافت به آخرین نسخه منتشرشده اشاره می‌کنند.
+معماری، مشکلات شناخته‌شده و برنامه‌ها در [DEVELOPMENT.md](DEVELOPMENT.md) و تاریخچه نسخه‌ها در [CHANGELOG.md](CHANGELOG.md) هستند.
 
 ## مجوز
 
