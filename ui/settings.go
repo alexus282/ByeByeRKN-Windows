@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
+	"strconv"
 	"strings"
 
 	"gioui.org/io/clipboard"
@@ -14,8 +15,11 @@ import (
 
 	"github.com/alexus282/ByeByeRKN-Windows/awg"
 	"github.com/alexus282/ByeByeRKN-Windows/catalog"
+	"github.com/alexus282/ByeByeRKN-Windows/internal/langmenu"
 	"github.com/alexus282/ByeByeRKN-Windows/store"
 	"github.com/alexus282/ByeByeRKN-Windows/warp"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 const defaultEndpoint = "162.159.192.1:2408"
@@ -28,6 +32,7 @@ var (
 type settingsScreen struct {
 	list widget.List
 
+	language                         langmenu.Menu
 	autoConnect, closeToTray         widget.Clickable
 	copyConfig, saveConfig, advanced widget.Clickable
 	mask, server, dns, sni, repick   widget.Clickable
@@ -50,6 +55,12 @@ func (s *settingsScreen) init(settings store.Settings) {
 }
 
 func (s *settingsScreen) handle(gtx C, u *UI) {
+	if u.updates.check.Clicked(gtx) {
+		u.checkUpdates(true)
+	}
+	if u.updates.release.Clicked(gtx) {
+		u.openRelease()
+	}
 	settings := u.be.Settings()
 	if s.autoConnect.Clicked(gtx) {
 		u.updateSettings(func(st *store.Settings) { st.AutoConnect = !st.AutoConnect })
@@ -186,6 +197,14 @@ func (s *settingsScreen) handle(gtx C, u *UI) {
 	}
 }
 
+func validEndpoint(value string) bool {
+	if !endpointPattern.MatchString(value) {
+		return false
+	}
+	port, err := strconv.ParseUint(value[strings.LastIndexByte(value, ':')+1:], 10, 16)
+	return err == nil && port > 0
+}
+
 // applyEndpoint stores the typed address only when it is valid, as on Android: a half-typed one
 // must not break the next connection. Writing only real changes keeps a keystroke from touching
 // the disk.
@@ -196,7 +215,7 @@ func (s *settingsScreen) applyEndpoint(u *UI) {
 	switch {
 	case !s.manualServer:
 		next = ""
-	case endpointPattern.MatchString(text):
+	case validEndpoint(text):
 		next = text
 	}
 	if next == current {
@@ -266,6 +285,18 @@ func (s *settingsScreen) layout(gtx C, u *UI) D {
 
 	items := []layout.Widget{
 		pageTitle(th, "Настройки"),
+		group(func(gtx C) D {
+			return layout.Inset{Left: 16, Right: 16, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+				title := layout.Flexed(1, label(th, 16, textPrimary, "Язык интерфейса").Layout)
+				picker := layout.Rigid(func(gtx C) D { return s.language.Layout(gtx, th) })
+				space := layout.Rigid(layout.Spacer{Width: 8}.Layout)
+				row := layout.Flex{Alignment: layout.Middle}
+				if i18n.RTL() {
+					return row.Layout(gtx, picker, space, title)
+				}
+				return row.Layout(gtx, title, space, picker)
+			})
+		}),
 		sectionTitle(th, "Запуск и трей"),
 		group(
 			func(gtx C) D {
@@ -307,6 +338,10 @@ func (s *settingsScreen) layout(gtx C, u *UI) D {
 		group(
 			func(gtx C) D {
 				return row{title: "ByeByeRKN " + Version, summary: "AmneziaWG " + amneziaVersion()}.layout(gtx, th, nil, nil)
+			},
+			u.updateRow,
+			func(gtx C) D {
+				return row{title: "Открыть на GitHub", titleColor: brand, trail: trailArrow}.layout(gtx, th, &u.updates.release, nil)
 			},
 			func(gtx C) D {
 				if u.be.ServiceMode() {
@@ -363,7 +398,7 @@ func (s *settingsScreen) advancedItems(th *material.Theme, u *UI, settings store
 	}
 	if s.manualServer {
 		connection = append(connection, func(gtx C) D {
-			invalid := !endpointPattern.MatchString(strings.TrimSpace(s.endpoint.Text()))
+			invalid := !validEndpoint(strings.TrimSpace(s.endpoint.Text()))
 			return layout.Inset{Left: 20, Right: 20, Bottom: 16}.Layout(gtx, func(gtx C) D {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx C) D { return field(gtx, th, &s.endpoint, "Адрес:порт", invalid, true) }),
@@ -371,7 +406,7 @@ func (s *settingsScreen) advancedItems(th *material.Theme, u *UI, settings store
 						if !invalid {
 							return D{}
 						}
-						return layout.Inset{Top: 6, Left: 4}.Layout(gtx, label(th, 13, danger, "Формат IP:порт, например "+defaultEndpoint).Layout)
+						return layout.Inset{Top: 6, Left: 4}.Layout(gtx, label(th, 13, danger, "Укажите адрес и порт от 1 до 65535, например "+defaultEndpoint).Layout)
 					}),
 				)
 			})

@@ -21,11 +21,13 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 	"github.com/alexus282/ByeByeRKN-Windows/install"
+	"github.com/alexus282/ByeByeRKN-Windows/internal/langmenu"
 )
 
 // version is set by build.ps1 from the Android app's versionName.
-var version = "0.1.0"
+var version = "0.2.0"
 
 //go:embed payload
 var payload embed.FS
@@ -36,6 +38,8 @@ type installer struct {
 	win *app.Window
 	th  *material.Theme
 
+	language  langmenu.Menu
+	details   widget.Clickable
 	dir       *widget.Editor
 	startMenu bool
 	desktop   bool
@@ -56,6 +60,7 @@ type installer struct {
 }
 
 func main() {
+	i18n.Load()
 	// The installer needs one UAC prompt. Asking for it here instead of in the manifest keeps
 	// the exe runnable by tests and lets a cancelled prompt be reported politely.
 	if !windows.GetCurrentProcessToken().IsElevated() {
@@ -69,14 +74,19 @@ func main() {
 		return
 	}
 
-	in := &installer{th: newTheme(), startMenu: true, launch: true}
-	in.dir = &widget.Editor{SingleLine: true}
-	in.dir.SetText(install.Location())
+	in := newInstaller(install.PreviousOptions())
 	in.win = new(app.Window)
-	in.win.Option(app.Title("Установка ByeByeRKN"), app.Size(640, 600), app.MinSize(560, 520))
+	in.win.Option(app.Title(i18n.T("Установка ByeByeRKN")), app.Size(640, 600), app.MinSize(560, 520))
 
 	go in.loop()
 	app.Main()
+}
+
+func newInstaller(opts install.Options) *installer {
+	in := &installer{th: newTheme(), startMenu: opts.StartMenu, desktop: opts.Desktop, autostart: opts.Autostart, launch: opts.Launch}
+	in.dir = &widget.Editor{SingleLine: true}
+	in.dir.SetText(opts.Dir)
+	return in
 }
 
 func (in *installer) loop() {
@@ -132,11 +142,11 @@ func (in *installer) install() {
 	in.win.Invalidate()
 
 	dir := normalizeDir(in.dir.Text())
-	startMenu, desktop, autostart, launch := in.startMenu, in.desktop, in.autostart, in.launch
+	choices := install.Choices{StartMenu: in.startMenu, Desktop: in.desktop, Autostart: in.autostart, Launch: in.launch}
 	go func() {
-		err := in.runInstall(dir, startMenu, desktop, autostart)
+		err := in.runInstall(dir, choices)
 		launched := false
-		if err == nil && launch {
+		if err == nil && choices.Launch {
 			launched = launchApp(filepath.Join(dir, "ByeByeRKN.exe"))
 		}
 		in.mu.Lock()
@@ -153,7 +163,7 @@ func (in *installer) install() {
 	}()
 }
 
-func (in *installer) runInstall(dir string, startMenu, desktop, autostart bool) error {
+func (in *installer) runInstall(dir string, choices install.Choices) error {
 	dir = normalizeDir(dir)
 	if dir == "" || !filepath.IsAbs(dir) {
 		return errPath
@@ -169,9 +179,7 @@ func (in *installer) runInstall(dir string, startMenu, desktop, autostart bool) 
 		Dir:       dir,
 		SourceDir: source,
 		Version:   version,
-		StartMenu: startMenu,
-		Desktop:   desktop,
-		Autostart: autostart,
+		Choices:   choices,
 	})
 	return err
 }
@@ -280,13 +288,16 @@ func relaunchElevated() error {
 	}
 	verb, _ := windows.UTF16PtrFromString("runas")
 	file, _ := windows.UTF16PtrFromString(exe)
-	args, _ := windows.UTF16PtrFromString("--elevated")
+	args, _ := windows.UTF16PtrFromString("--elevated --lang=" + i18n.Language())
 	dir, _ := windows.UTF16PtrFromString(filepath.Dir(exe))
 	return windows.ShellExecute(0, verb, file, args, dir, windows.SW_SHOW)
 }
 
 func messageBox(text string, flags uint32) {
-	title, _ := windows.UTF16PtrFromString("ByeByeRKN — установка")
-	body, _ := windows.UTF16PtrFromString(text)
+	if i18n.RTL() {
+		flags |= windows.MB_RTLREADING | windows.MB_RIGHT
+	}
+	title, _ := windows.UTF16PtrFromString(i18n.T("Установка ByeByeRKN"))
+	body, _ := windows.UTF16PtrFromString(i18n.T(text))
 	windows.MessageBox(0, body, title, flags)
 }

@@ -12,6 +12,8 @@ import (
 	"gioui.org/op"
 
 	"github.com/alexus282/ByeByeRKN-Windows/tray"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 const (
@@ -81,6 +83,7 @@ func Run(be Backend, show, quit <-chan struct{}) {
 	s.mu.Unlock()
 	s.changed()
 
+	u.checkUpdates(false)
 	go s.loop()
 	go func() {
 		for range show {
@@ -168,7 +171,7 @@ func (s *shell) quit() {
 			hideWindow(hwnd)
 		}
 		if s.tray != nil {
-			s.tray.SetTooltip("ByeByeRKN\nОтключение…")
+			s.tray.SetTooltip(i18n.T("ByeByeRKN\nОтключение…"))
 		}
 		s.be.DisconnectWait(30 * time.Second)
 		s.be.Close()
@@ -188,7 +191,7 @@ func (s *shell) changed() {
 		return
 	}
 	snap := s.ui.snapshot()
-	tip := "ByeByeRKN\n" + phaseLabel(snap)
+	tip := i18n.T("ByeByeRKN\n" + phaseLabel(snap))
 	previous := s.trayPhase
 	phaseChanged := previous != snap.phase
 	tipChanged := tip != s.trayTip
@@ -253,9 +256,9 @@ func phaseLabel(snap snapshot) string {
 	case phaseWorking:
 		return "Подключение…"
 	case phaseRetrying:
-		return "Нет связи, пробую снова…"
+		return orDefault(snap.status.Text, "Нет связи, пробую снова…")
 	case phaseFailed:
-		return "Не подключено"
+		return orDefault(snap.status.Text, "Не подключено")
 	case phaseStopping:
 		return "Отключение…"
 	}

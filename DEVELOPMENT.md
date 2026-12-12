@@ -29,6 +29,7 @@ Version lives in [VERSION](VERSION) and is injected into both the app and Setup.
 | `store` | settings, WARP device and last-good route: `%AppData%` portable, `%ProgramData%` service |
 | `engine` | search ladder, UAPI/IpcGet, trace, stall detector |
 | `ui` | Gio window: home, settings, log, dialogs, tray icon |
+| `i18n` | embedded English/Persian catalogs, per-user language and Gio locale |
 | `control` | JSON-over-named-pipe protocol, service-side server, window-side client |
 | `winsvc` | SCM host: start/stop the server, wait for Stop/Shutdown |
 | `install` | files, service, ACL, shortcuts, uninstall entry |
@@ -74,13 +75,48 @@ and uses `%AppData%\ByeByeRKN`.
 7. **Glow.** Gio has no radial gradient and its stroker left streaks; the halo is a precomputed image
    and arcs are filled outlines. Screens are rendered headlessly in tests.
 8. **Installer files in use.** Install closes the window and stops the service before copying.
-   Uninstall renames the running exe into TEMP and lets `cmd` delete it after exit.
+   Uninstall removes only known files. If the running image is locked, it is renamed
+   into a unique temporary directory and queued for deletion on reboot. Never queue
+   the original path, which could be reused by an immediate reinstall.
 9. **Setup elevation.** Setup.exe has an icon-only resource and relaunches itself with `--elevated`
    instead of a `requireAdministrator` manifest, so its tests can run unelevated.
 10. **Service restart.** The window's remote backend reconnects to the pipe and shows
     "Служба ByeByeRKN остановилась. Переподключаюсь…" while retrying.
 
+## Windows release notifications
+
+The window checks the Windows repository's `releases/latest` redirect on launch.
+Publish a regular GitHub release with a tag such as `v0.2.0` matching `VERSION`.
+A pushed tag or an Actions artifact alone does not publish a release. The checker
+accepts only numeric major.minor.patch tags from this repository and caches successful
+results for 24 hours in `%AppData%\ByeByeRKN\updates.json`. A manual check bypasses
+the cache. The browser always opens the fixed GitHub URL. The service never fetches
+or runs a Windows update. The signed endpoint catalog has its own update path.
+
 ## Testing
+
+See the [Windows 0.2.0 field test guide](docs/TESTING.ru.md) for the manual test matrix and bug report template.
+
+### Localization
+
+The Russian presentation strings are catalog keys in `i18n/en.json` and `i18n/fa.json`.
+Keep both catalogs in sync and preserve `fmt` directives in the same order. UI labels,
+native dialogs and tray output call `i18n.T` at their presentation boundaries. Formatted
+service messages are matched against catalog templates, including nested errors; the
+service keeps its original strings so different clients can display their own language.
+Do not translate exported configurations, protocol fields, paths or saved settings.
+
+Interactive entry points call `i18n.Load`: `--lang=ru|en|fa` overrides the launch, then
+`%AppData%\ByeByeRKN\language` is consulted, then the Windows UI language (English fallback).
+Language selection belongs to the user rather than the shared tunnel settings. Persian
+uses Gio's RTL locale, Segoe UI with Tahoma fallback, and LTR editors for addresses/paths.
+Latin technical runs in Persian labels are isolated to preserve endpoint and ratio order.
+
+`i18n` tests check source coverage, matching catalog keys and format directives, formatted
+events and preference precedence. Localized UI/setup tests render English and Persian,
+including minimum window sizes. Set `BBR_SCREENSHOTS` to inspect their PNG output.
+
+### Commands
 
 ```powershell
 go vet ./...

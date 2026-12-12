@@ -65,6 +65,14 @@ func TestClientHelloSettingsAndBroadcast(t *testing.T) {
 	}
 
 	// The service writes the document and tells every window about the change.
+	observer, err := DialPipe(pipe, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer observer.Close()
+	if err := observer.Ping(); err != nil {
+		t.Fatal(err)
+	}
 	settings := client.Settings()
 	settings.DNS = "GOOGLE"
 	settings.QuicSNI = "ya.ru"
@@ -72,14 +80,15 @@ func TestClientHelloSettingsAndBroadcast(t *testing.T) {
 	if err := client.SetSettings(settings); err != nil {
 		t.Fatal(err)
 	}
+	// Only the observer's cache proves the server completed the write.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if client.Settings().DNS == "GOOGLE" && client.Settings().QuicSNI == "ya.ru" {
+		if observer.Settings() == settings {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if got := client.Settings(); got.DNS != "GOOGLE" || got.QuicSNI != "ya.ru" || !got.ExitOnClose {
+	if got := observer.Settings(); got != settings {
 		t.Fatalf("broadcast settings: %+v", got)
 	}
 }
@@ -95,6 +104,9 @@ func TestCommandsReportErrorsInsteadOfHanging(t *testing.T) {
 	// No WARP device was registered, so export has to fail with a readable reason.
 	if _, err := client.ExportConfig(); err == nil || !strings.Contains(err.Error(), "аккаунт") {
 		t.Fatalf("export error: %v", err)
+	}
+	if err := client.NextNode(); err == nil || !strings.Contains(err.Error(), "Нет активного подключения") {
+		t.Fatalf("idle switch: %v", err)
 	}
 	if err := client.ForgetServer(); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@
 package install
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 
@@ -19,16 +20,47 @@ func ExeIn(dir string) string {
 	return filepath.Join(dir, "ByeByeRKN.exe")
 }
 
-// Location is where the app was installed, or DefaultDir before the first install.
-func Location() string {
+// PreviousOptions provides the same upgrade defaults to Setup and --install.
+func PreviousOptions() Options {
+	return restoreOptions(readInstallation())
+}
+
+func readInstallation() (string, string) {
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, uninstallKey, registry.QUERY_VALUE)
-	if err == nil {
-		defer key.Close()
-		if dir, _, err := key.GetStringValue("InstallLocation"); err == nil && dir != "" {
-			return dir
-		}
+	if err != nil {
+		return "", ""
 	}
-	return DefaultDir()
+	defer key.Close()
+	dir, _, _ := key.GetStringValue("InstallLocation")
+	saved, _, _ := key.GetStringValue("SetupOptions")
+	return dir, saved
+}
+
+// Location reads the install path without inferring any wizard choices.
+func Location() string {
+	dir, _ := readInstallation()
+	if dir == "" {
+		return DefaultDir()
+	}
+	return dir
+}
+
+func restoreOptions(dir, saved string) Options {
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+		return Options{Dir: DefaultDir(), Choices: Choices{StartMenu: true, Launch: true}}
+	}
+	// 0.1.0 recorded the directory but only its shortcuts tell us which
+	// boxes were checked. Launch left no trace, so retain its default.
+	exists := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	}
+	legacy := Choices{StartMenu: exists(StartMenuShortcut()), Desktop: exists(DesktopShortcut()), Autostart: exists(AutostartShortcut()), Launch: true}
+	choices := legacy
+	if json.Unmarshal([]byte(saved), &choices) != nil {
+		choices = legacy
+	}
+	return Options{Dir: dir, Choices: choices}
 }
 
 // DataDir holds the service's settings and logs: one WARP account per machine.

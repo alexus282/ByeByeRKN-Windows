@@ -198,7 +198,7 @@ func TestEstablishBringsUpRoutesAndKeepsThemOnSuccess(t *testing.T) {
 	c.trace = func(context.Context) (Exit, error) { return Exit{Colo: "FRA", Warp: true}, nil }
 
 	candidate := store.Candidate{Endpoint: "162.159.192.1:2408", Params: awg.NewParams(awg.QUIC, "ya.ru"), MTU: 1280, RTTMs: 42}
-	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate); got != connected {
+	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate, false); got != connected {
 		t.Fatalf("got %v", got)
 	}
 	if len(core.uapi) != 1 || !strings.Contains(core.uapi[0], "endpoint=162.159.192.1:2408") {
@@ -236,7 +236,7 @@ func TestEstablishAcceptsRussianExitWithoutExtraChecks(t *testing.T) {
 	c.trace = func(context.Context) (Exit, error) { return Exit{Colo: "DME", Country: "RU", Warp: true}, nil }
 	candidate := store.Candidate{Endpoint: "162.159.192.1:2408", Params: awg.NewParams(awg.QUIC, ""), MTU: 1280}
 	started := time.Now()
-	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate); got != connected {
+	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate, false); got != connected {
 		t.Fatalf("got %v", got)
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
@@ -252,7 +252,7 @@ func TestReplacementRemovesOldRoutesBeforeClosingTheAdapter(t *testing.T) {
 	core.stats = Stats{Handshake: time.Now()}
 	c.trace = func(context.Context) (Exit, error) { return Exit{Colo: "FRA", Warp: true}, nil }
 	candidate := store.Candidate{Endpoint: "162.159.192.1:2408", Params: awg.NewParams(awg.QUIC, ""), MTU: 1280}
-	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate); got != connected {
+	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate, false); got != connected {
 		t.Fatalf("first establish: %v", got)
 	}
 	removedBeforeClose := false
@@ -260,7 +260,7 @@ func TestReplacementRemovesOldRoutesBeforeClosingTheAdapter(t *testing.T) {
 		removedBeforeClose = strings.Contains(strings.Join(runner.calls, "\n"), "delete route 128.0.0.0/1 ByeByeRKN")
 	}
 	candidate.Endpoint = "162.159.192.5:1701"
-	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate); got != connected {
+	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate, false); got != connected {
 		t.Fatalf("second establish: %v", got)
 	}
 	if !removedBeforeClose {
@@ -274,7 +274,7 @@ func TestEstablishTearsDownWhenNothingAnswers(t *testing.T) {
 	c.trace = func(context.Context) (Exit, error) { return Exit{}, errors.New("timeout") }
 
 	candidate := store.Candidate{Endpoint: "162.159.192.1:2408", Params: awg.NewParams(awg.None, ""), MTU: 1280}
-	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate); got != failed {
+	if got := c.establish(context.Background(), testAccount(), store.Settings{}, candidate, false); got != noHandshake {
 		t.Fatalf("got %v", got)
 	}
 	if !core.sessions[0].closed {
@@ -313,7 +313,7 @@ func TestTryDoesNotRetryMTUWithoutAHandshake(t *testing.T) {
 	core.stats = Stats{}
 	c.trace = func(context.Context) (Exit, error) { return Exit{}, errors.New("no answer") }
 	candidate := store.Candidate{Endpoint: "162.159.192.1:2408", Params: awg.NewParams(awg.None, ""), MTU: 1280}
-	if got := c.try(context.Background(), testAccount(), store.Settings{}, candidate); got != failed {
+	if got := c.try(context.Background(), testAccount(), store.Settings{}, candidate); got != noHandshake {
 		t.Fatalf("got %v", got)
 	}
 	if len(core.mtus) != 1 {

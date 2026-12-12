@@ -25,6 +25,7 @@ const (
 const (
 	CmdPing       = "ping"
 	CmdConnect    = "connect"
+	CmdNextNode   = "next-node"
 	CmdDisconnect = "disconnect"
 	CmdSettings   = "settings"
 	CmdExport     = "export"

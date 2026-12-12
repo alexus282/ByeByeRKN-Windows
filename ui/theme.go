@@ -13,6 +13,8 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 // The Android app's palette: AmneziaVPN-like near-black surfaces with ByeByeRKN's cyan accent.
@@ -86,6 +88,8 @@ func loadFonts() []font.FontFace {
 		{"seguisb.ttf", uiFace, font.SemiBold},
 		{"segoeuib.ttf", uiFace, font.Bold},
 		{"consola.ttf", monoFace, font.Normal},
+		{"tahoma.ttf", "Tahoma", font.Normal},
+		{"tahomabd.ttf", "Tahoma", font.Bold},
 	}
 	var faces []font.FontFace
 	for _, file := range files {
@@ -110,7 +114,7 @@ func loadFonts() []font.FontFace {
 }
 
 func label(th *material.Theme, size unit.Sp, c color.NRGBA, txt string) material.LabelStyle {
-	l := material.Label(th, size, txt)
+	l := material.Label(th, size, i18n.T(txt))
 	l.Color = c
 	return l
 }

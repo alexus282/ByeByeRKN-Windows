@@ -66,7 +66,10 @@ type Error struct {
 	Message    string
 	HTTPCode   *int
 	APIMessage string
+	cause      error
 }
+
+func (e *Error) Unwrap() error { return e.cause }
 
 func (e *Error) Error() string {
 	if e.APIMessage != "" {
@@ -339,7 +342,7 @@ func (c *Client) call(version, method, path string, body any, token string, head
 		}
 		last = apiErr
 		if last == nil {
-			last = &Error{Message: err.Error()}
+			last = &Error{Message: err.Error(), cause: err}
 		}
 	}
 	if last == nil {
@@ -363,12 +366,12 @@ func do(client *http.Client, method, url string, payload []byte, token string, h
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, &Error{Message: err.Error()}
+		return nil, &Error{Message: err.Error(), cause: err}
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return nil, &Error{Message: err.Error()}
+		return nil, &Error{Message: err.Error(), cause: err}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		code := response.StatusCode

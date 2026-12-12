@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/app"
 	"gioui.org/io/pointer"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -15,6 +17,9 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+	"golang.org/x/sys/windows"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 type (
@@ -33,6 +38,7 @@ func mustIcon(data []byte) *widget.Icon {
 }
 
 func (in *installer) layout(gtx C) D {
+	gtx.Locale = i18n.Locale()
 	paint.Fill(gtx.Ops, bgBase)
 	installing, done, errText, resultDir, launched := in.state()
 	if done {
@@ -44,35 +50,64 @@ func (in *installer) layout(gtx C) D {
 func (in *installer) formLayout(gtx C, installing bool, errText string) D {
 	th := in.th
 	in.handleForm(gtx, installing)
+	gtx.Locale = i18n.Locale()
 	content := func(gtx C) D {
-		return layout.Inset{Left: 24, Right: 24, Top: 22, Bottom: 20}.Layout(gtx, func(gtx C) D {
+		compact := gtx.Constraints.Max.Y < gtx.Dp(560)
+		padding, gap := unit.Dp(22), unit.Dp(16)
+		if compact {
+			padding, gap = 14, 10
+		}
+		return layout.Inset{Left: 22, Right: 22, Top: padding, Bottom: padding}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(bold(label(th, 26, textPrimary, "Установка ByeByeRKN")).Layout),
 				layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: 4}.Layout(gtx,
-						label(th, 14, textTertiary, "Версия "+version+" · Cloudflare WARP на AmneziaWG").Layout)
-				}),
-				layout.Rigid(layout.Spacer{Height: 22}.Layout),
-				layout.Rigid(func(gtx C) D { return in.pathCard(gtx, th, installing) }),
-				layout.Rigid(layout.Spacer{Height: 14}.Layout),
-				layout.Rigid(func(gtx C) D { return in.optionsCard(gtx, th, installing) }),
-				layout.Rigid(func(gtx C) D {
-					return layout.Inset{Top: 16, Left: 4, Right: 4}.Layout(gtx,
-						label(th, 13, textMuted, "Установщик создаст службу Windows, которая будет управлять VPN. "+
-							"Ярлыки и папка установки выбираются выше; настройки и аккаунт WARP переносятся в защищённую папку службы.").Layout)
-				}),
-				layout.Rigid(func(gtx C) D {
-					if errText == "" {
-						return D{}
+					title := layout.Flexed(1, func(gtx C) D {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(bold(label(th, 24, textPrimary, "Установка ByeByeRKN")).Layout),
+							layout.Rigid(layout.Spacer{Height: 3}.Layout),
+							layout.Rigid(label(th, 13, textTertiary, "Версия "+version+" · Cloudflare WARP на AmneziaWG").Layout),
+						)
+					})
+					picker := layout.Rigid(func(gtx C) D {
+						if installing {
+							gtx = gtx.Disabled()
+						}
+						return in.language.Layout(gtx, th)
+					})
+					space := layout.Rigid(layout.Spacer{Width: 10}.Layout)
+					header := layout.Flex{Alignment: layout.Middle}
+					if i18n.RTL() {
+						return header.Layout(gtx, picker, space, title)
 					}
-					return layout.Inset{Top: 14}.Layout(gtx, label(th, 13.5, danger, errText).Layout)
+					return header.Layout(gtx, title, space, picker)
 				}),
-				layout.Flexed(1, layout.Spacer{}.Layout),
+				layout.Rigid(layout.Spacer{Height: gap}.Layout),
+				layout.Rigid(func(gtx C) D { return in.pathCard(gtx, th, installing) }),
+				layout.Rigid(layout.Spacer{Height: gap}.Layout),
+				layout.Rigid(func(gtx C) D { return in.optionsCard(gtx, th, installing, compact) }),
+				layout.Flexed(1, func(gtx C) D {
+					return layout.Inset{Top: gap, Left: 4, Right: 4}.Layout(gtx, func(gtx C) D {
+						if errText == "" {
+							return label(th, 13, textTertiary, "Служба Windows будет управлять VPN. Настройки и аккаунт WARP хранятся в защищённой папке службы.").Layout(gtx)
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, func(gtx C) D {
+								l := label(th, 13.5, danger, errText)
+								l.MaxLines = 2
+								return l.Layout(gtx)
+							}),
+							layout.Rigid(func(gtx C) D {
+								return pressable(gtx, &in.details, bgSheet, 6, func(gtx C) D {
+									return layout.UniformInset(6).Layout(gtx, semibold(label(th, 14, brand, "Подробнее")).Layout)
+								})
+							}),
+						)
+					})
+				}),
 				layout.Rigid(func(gtx C) D {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Flexed(1, func(gtx C) D {
 							if !installing {
-								return D{}
+								return D{Size: gtx.Constraints.Min}
 							}
 							dots := strings.Repeat(".", int(gtx.Now.UnixMilli()/400)%4)
 							gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(400 * time.Millisecond)})
@@ -102,6 +137,21 @@ func (in *installer) handleForm(gtx C, installing bool) {
 	if installing {
 		return
 	}
+	if code := in.language.Update(gtx); code != "" {
+		if err := i18n.Save(code); err != nil {
+			in.mu.Lock()
+			in.errText = "Не удалось сохранить язык: " + err.Error()
+			in.mu.Unlock()
+		} else if in.win != nil {
+			in.win.Option(app.Title(i18n.T("Установка ByeByeRKN")))
+		}
+	}
+	if in.details.Clicked(gtx) {
+		_, _, errText, _, _ := in.state()
+		if errText != "" {
+			messageBox(errText, windows.MB_OK|windows.MB_ICONERROR)
+		}
+	}
 	if in.browseClick.Clicked(gtx) {
 		in.browseFolder()
 	}
@@ -128,7 +178,7 @@ func (in *installer) handleForm(gtx C, installing bool) {
 func (in *installer) pathCard(gtx C, th *material.Theme, disabled bool) D {
 	return surface(gtx, bgSurfaceAlt, 16, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.UniformInset(16).Layout(gtx, func(gtx C) D {
+		return layout.Inset{Left: 14, Right: 14, Top: 11, Bottom: 12}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(label(th, 13, textTertiary, "Папка установки").Layout),
 				layout.Rigid(layout.Spacer{Height: 8}.Layout),
@@ -152,13 +202,17 @@ func (in *installer) pathCard(gtx C, th *material.Theme, disabled bool) D {
 	})
 }
 
-func (in *installer) optionsCard(gtx C, th *material.Theme, disabled bool) D {
+func (in *installer) optionsCard(gtx C, th *material.Theme, disabled, compact bool) D {
 	check := func(click *widget.Clickable, on *bool, title, summary string) layout.Widget {
 		return func(gtx C) D {
-			if !disabled && click.Clicked(gtx) {
-				*on = !*on
+			if disabled {
+				gtx = gtx.Disabled()
 			}
-			return checkRow(gtx, th, click, *on, title, summary)
+			pad := unit.Dp(12)
+			if compact {
+				pad = 8
+			}
+			return checkRow(gtx, th, click, *on, title, summary, pad)
 		}
 	}
 	return surface(gtx, bgSurfaceAlt, 16, func(gtx C) D {
@@ -223,10 +277,10 @@ func (in *installer) doneLayout(gtx C, dir string, launched bool) D {
 	return constrainWidth(gtx, 600, content)
 }
 
-func checkRow(gtx C, th *material.Theme, click *widget.Clickable, checked bool, title, summary string) D {
+func checkRow(gtx C, th *material.Theme, click *widget.Clickable, checked bool, title, summary string, pad unit.Dp) D {
 	return pressable(gtx, click, fade(bgSheet, 0.5), 12, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.Inset{Left: 14, Right: 14, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
+		return layout.Inset{Left: 14, Right: 14, Top: pad, Bottom: pad}.Layout(gtx, func(gtx C) D {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx C) D { return checkBox(gtx, checked) }),
 				layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -314,6 +368,9 @@ func button(gtx C, th *material.Theme, click *widget.Clickable, text string, pri
 	if !disabled && click.Hovered() {
 		bg = mix(bg, rgb(0xFFFFFF), 0.08)
 	}
+	if disabled {
+		gtx = gtx.Disabled()
+	}
 	return click.Layout(gtx, func(gtx C) D {
 		height := gtx.Dp(44)
 		width := gtx.Constraints.Min.X
@@ -344,7 +401,8 @@ func field(gtx C, th *material.Theme, editor *widget.Editor, hint string) D {
 		return widget.Border{Color: border, CornerRadius: 12, Width: 1.5}.Layout(gtx, func(gtx C) D {
 			return layout.Inset{Left: 14, Right: 14, Top: 12, Bottom: 12}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				e := material.Editor(th, editor, hint)
+				gtx.Locale.Direction = system.LTR
+				e := material.Editor(th, editor, i18n.T(hint))
 				e.Color = textPrimary
 				e.HintColor = textMuted
 				e.SelectionColor = fade(brand, 0.35)

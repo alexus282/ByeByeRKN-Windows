@@ -185,6 +185,8 @@ func (s *Server) handle(client *pipeClient, request Request) {
 		}
 		s.broadcastSettings()
 		s.reply(client, request.ID, MsgDone, "", nil)
+	case CmdNextNode:
+		s.reply(client, request.ID, MsgDone, "", s.ctrl.NextNode())
 	case CmdForget:
 		if err := s.store.ForgetServer(); err != nil {
 			s.reply(client, request.ID, MsgError, "", err)

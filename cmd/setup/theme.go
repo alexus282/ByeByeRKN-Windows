@@ -11,6 +11,8 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 // Same palette as the app, so the installer does not look like a foreign program.
@@ -53,7 +55,7 @@ func loadFonts() []font.FontFace {
 	files := []struct {
 		name   string
 		weight font.Weight
-	}{{"segoeui.ttf", font.Normal}, {"seguisb.ttf", font.SemiBold}, {"segoeuib.ttf", font.Bold}}
+	}{{"segoeui.ttf", font.Normal}, {"seguisb.ttf", font.SemiBold}, {"segoeuib.ttf", font.Bold}, {"tahoma.ttf", font.Normal}, {"tahomabd.ttf", font.Bold}}
 	var faces []font.FontFace
 	for _, file := range files {
 		data, err := os.ReadFile(filepath.Join(dir, file.name))
@@ -66,6 +68,9 @@ func loadFonts() []font.FontFace {
 		}
 		for _, face := range parsed {
 			face.Font.Typeface = uiFace
+			if file.name == "tahoma.ttf" || file.name == "tahomabd.ttf" {
+				face.Font.Typeface = "Tahoma"
+			}
 			face.Font.Weight = file.weight
 			face.Font.Style = font.Regular
 			faces = append(faces, face)
@@ -75,7 +80,7 @@ func loadFonts() []font.FontFace {
 }
 
 func label(th *material.Theme, size unit.Sp, c color.NRGBA, txt string) material.LabelStyle {
-	l := material.Label(th, size, txt)
+	l := material.Label(th, size, i18n.T(txt))
 	l.Color = c
 	return l
 }

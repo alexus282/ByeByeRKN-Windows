@@ -13,6 +13,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 var (
@@ -296,7 +298,7 @@ func (t *Tray) showMenu() {
 		if item.Checked {
 			flags |= mfChecked
 		}
-		text, _ := windows.UTF16PtrFromString(item.Text)
+		text, _ := windows.UTF16PtrFromString(i18n.T(item.Text))
 		procAppendMenuW.Call(menu, flags, uintptr(item.ID), uintptr(unsafe.Pointer(text)))
 		if item.Default {
 			procSetMenuDefaultItem.Call(menu, uintptr(item.ID), 0)
@@ -361,14 +363,14 @@ func (t *Tray) SetIcon(img image.Image) error {
 
 func (t *Tray) SetTooltip(text string) error {
 	t.mu.Lock()
-	t.tooltip = text
+	t.tooltip = text // The caller caches and compares the localized tooltip.
 	t.mu.Unlock()
 	return t.notify(nimModify, nil)
 }
 
 // Notify shows a balloon, which Windows 10 and 11 turn into a toast notification.
 func (t *Tray) Notify(title, text string) error {
-	return t.notify(nimModify, &[2]string{title, text})
+	return t.notify(nimModify, &[2]string{i18n.T(title), i18n.T(text)})
 }
 
 // Close removes the icon and stops its thread.

@@ -18,9 +18,14 @@ import (
 	"github.com/alexus282/ByeByeRKN-Windows/store"
 	"github.com/alexus282/ByeByeRKN-Windows/ui"
 	"github.com/alexus282/ByeByeRKN-Windows/winsvc"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 func main() {
+	if !hasArg("--service") {
+		i18n.Load()
+	}
 	quiet := hasArg("--quiet")
 	switch {
 	case hasArg("--service"):
@@ -108,14 +113,10 @@ func installMode(quiet bool) {
 		message(err.Error(), windows.MB_ICONERROR)
 		return
 	}
-	target, err := install.Install(install.Options{
-		Dir:       argValue("--dir"),
-		SourceDir: filepath.Dir(exe),
-		Version:   ui.Version,
-		StartMenu: !hasArg("--no-start-menu"),
-		Desktop:   hasArg("--desktop"),
-		Autostart: hasArg("--autostart"),
-	})
+	opts := install.PreviousOptions()
+	opts.Version, opts.SourceDir = ui.Version, filepath.Dir(exe)
+	applyInstallArgs(&opts)
+	target, err := install.Install(opts)
 	if err != nil {
 		failure(quiet, "Установка не удалась:\n\n"+err.Error())
 		return
@@ -126,6 +127,22 @@ func installMode(quiet bool) {
 	if message("ByeByeRKN установлен.\r\n\r\nЗапустить сейчас?", windows.MB_YESNO|windows.MB_ICONINFORMATION) == idYes {
 		// Explorer starts the window with the ordinary user token, not the installer's elevation.
 		exec.Command("explorer.exe", target).Start()
+	}
+}
+
+// Command line switches only override choices explicitly supplied for this run.
+func applyInstallArgs(opts *install.Options) {
+	if dir := argValue("--dir"); dir != "" {
+		opts.Dir = dir
+	}
+	if hasArg("--start-menu") || hasArg("--no-start-menu") {
+		opts.StartMenu = !hasArg("--no-start-menu")
+	}
+	if hasArg("--desktop") || hasArg("--no-desktop") {
+		opts.Desktop = !hasArg("--no-desktop")
+	}
+	if hasArg("--autostart") || hasArg("--no-autostart") {
+		opts.Autostart = !hasArg("--no-autostart")
 	}
 }
 
@@ -165,8 +182,11 @@ func failure(quiet bool, text string) {
 }
 
 func message(text string, flags uint32) int32 {
+	if i18n.RTL() {
+		flags |= windows.MB_RTLREADING | windows.MB_RIGHT
+	}
 	title, _ := windows.UTF16PtrFromString("ByeByeRKN")
-	body, _ := windows.UTF16PtrFromString(text)
+	body, _ := windows.UTF16PtrFromString(i18n.T(text))
 	answer, _ := windows.MessageBox(0, body, title, flags)
 	return answer
 }

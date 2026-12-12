@@ -22,8 +22,9 @@ import (
 )
 
 type homeScreen struct {
-	button widget.Clickable
-	chip   widget.Clickable
+	button   widget.Clickable
+	nextNode widget.Clickable
+	chip     widget.Clickable
 
 	color, sweep, halo, press tween
 	angle                     float32
@@ -31,8 +32,14 @@ type homeScreen struct {
 }
 
 func (h *homeScreen) layout(gtx C, u *UI, s snapshot) D {
+	if u.updates.banner.Clicked(gtx) {
+		u.openRelease()
+	}
 	if h.chip.Clicked(gtx) {
 		u.tab = tabSettings
+	}
+	if h.nextNode.Clicked(gtx) && s.phase == phaseConnected && u.be.Settings().ManualEndpoint == "" {
+		u.findAnotherNode(s.status.Endpoint)
 	}
 	if h.button.Clicked(gtx) {
 		u.toggle()
@@ -40,14 +47,23 @@ func (h *homeScreen) layout(gtx C, u *UI, s snapshot) D {
 	}
 	max := gtx.Constraints.Max
 	wide := max.X > max.Y && max.X >= gtx.Dp(640)
-	diameter := unit.Dp(190)
+	diameter, gap := unit.Dp(190), unit.Dp(36)
 	if max.Y < gtx.Dp(560) {
 		diameter = 150
+		if u.updates.version != "" && !wide {
+			diameter, gap = 130, 12
+		}
 	}
 	chips := func(gtx C) D { return h.chips(gtx, u) }
 	button := func(gtx C) D { return h.ring(gtx, u, s, diameter) }
 	status := func(gtx C) D { return statusLine(gtx, u, s) }
 
+	if !wide && s.phase == phaseConnected && max.Y < gtx.Dp(610) {
+		diameter, gap = 136, 10
+		if u.updates.version != "" {
+			diameter = 114
+		}
+	}
 	if wide {
 		return layout.Inset{Left: 32, Right: 32}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min = gtx.Constraints.Max
@@ -56,9 +72,9 @@ func (h *homeScreen) layout(gtx C, u *UI, s snapshot) D {
 					gtx.Constraints.Min.Y = 0
 					return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(chips),
-						layout.Rigid(layout.Spacer{Height: 36}.Layout),
+						layout.Rigid(layout.Spacer{Height: gap}.Layout),
 						layout.Rigid(button),
-						layout.Rigid(layout.Spacer{Height: 36}.Layout),
+						layout.Rigid(layout.Spacer{Height: gap}.Layout),
 						layout.Rigid(status),
 					)
 				}),
@@ -76,7 +92,7 @@ func (h *homeScreen) layout(gtx C, u *UI, s snapshot) D {
 		layout.Rigid(chips),
 		layout.Flexed(1, layout.Spacer{}.Layout),
 		layout.Rigid(button),
-		layout.Rigid(layout.Spacer{Height: 36}.Layout),
+		layout.Rigid(layout.Spacer{Height: gap}.Layout),
 		layout.Rigid(status),
 		layout.Flexed(1, layout.Spacer{}.Layout),
 		layout.Rigid(func(gtx C) D {
@@ -89,6 +105,19 @@ func (h *homeScreen) layout(gtx C, u *UI, s snapshot) D {
 // chips reminds about settings that take the choice away from the automatic search.
 func (h *homeScreen) chips(gtx C, u *UI) D {
 	text := overridesText(u.be.Settings())
+	if u.updates.version != "" {
+		banner := func(gtx C) D {
+			return chip(gtx, u.th, &u.updates.banner, icUpdate, fmt.Sprintf("Доступна версия %s · GitHub", u.updates.version))
+		}
+		if text == "" {
+			return banner(gtx)
+		}
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(banner),
+			layout.Rigid(layout.Spacer{Height: 4}.Layout),
+			layout.Rigid(func(gtx C) D { return chip(gtx, u.th, &h.chip, icTune, text) }),
+		)
+	}
 	if text == "" {
 		return D{}
 	}
@@ -224,15 +253,19 @@ func serverCard(gtx C, u *UI, s snapshot, asSheet bool) D {
 	connected := s.phase == phaseConnected
 	body := func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		top := unit.Dp(22)
+		compact := asSheet && connected && gtx.Constraints.Max.Y < gtx.Dp(230)
+		top, bottom, statGap := unit.Dp(22), unit.Dp(20), unit.Dp(16)
 		if asSheet {
 			top = 10
 		}
-		return layout.Inset{Left: 20, Right: 20, Top: top, Bottom: 20}.Layout(gtx, func(gtx C) D {
+		if compact {
+			bottom, statGap = 8, 6
+		}
+		return layout.Inset{Left: 20, Right: 20, Top: top, Bottom: bottom}.Layout(gtx, func(gtx C) D {
 			return constrainWidth(gtx, 560, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				var children []layout.FlexChild
-				if asSheet {
+				if asSheet && !compact {
 					children = append(children,
 						layout.Rigid(func(gtx C) D {
 							size := image.Pt(gtx.Dp(36), gtx.Dp(4))
@@ -247,12 +280,17 @@ func serverCard(gtx C, u *UI, s snapshot, asSheet bool) D {
 				if connected {
 					subtitle = "AmneziaWG · " + maskTitle(s.status.Mask)
 				}
+				if !compact {
+					children = append(children,
+						layout.Rigid(func(gtx C) D {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return centered(bold(label(th, 18, textPrimary, "Cloudflare WARP"))).Layout(gtx)
+						}),
+						layout.Rigid(layout.Spacer{Height: 4}.Layout))
+				} else {
+					subtitle = "WARP · " + subtitle
+				}
 				children = append(children,
-					layout.Rigid(func(gtx C) D {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return centered(bold(label(th, 18, textPrimary, "Cloudflare WARP"))).Layout(gtx)
-					}),
-					layout.Rigid(layout.Spacer{Height: 4}.Layout),
 					layout.Rigid(func(gtx C) D {
 						gtx.Constraints.Min.X = gtx.Constraints.Max.X
 						return centered(label(th, 14, textTertiary, subtitle)).Layout(gtx)
@@ -288,7 +326,7 @@ func serverCard(gtx C, u *UI, s snapshot, asSheet bool) D {
 						ping = fmt.Sprintf("%d мс", s.status.RTT.Milliseconds())
 					}
 					children = append(children,
-						layout.Rigid(layout.Spacer{Height: 16}.Layout),
+						layout.Rigid(layout.Spacer{Height: statGap}.Layout),
 						layout.Rigid(func(gtx C) D {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X
 							return layout.Flex{Spacing: layout.SpaceEvenly}.Layout(gtx,
@@ -297,6 +335,16 @@ func serverCard(gtx C, u *UI, s snapshot, asSheet bool) D {
 								layout.Rigid(stat(u, "Отправлено", formatBytes(s.traffic.Tx))),
 							)
 						}))
+				}
+				if connected && u.be.Settings().ManualEndpoint == "" {
+					children = append(children, layout.Rigid(layout.Spacer{Height: 10}.Layout), layout.Rigid(func(gtx C) D {
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return surface(gtx, brandTint, 10, func(gtx C) D {
+							return pressable(gtx, &u.home.nextNode, bgPanel, 10, func(gtx C) D {
+								return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, centered(semibold(label(th, 14, brand, "Искать другой узел"))).Layout)
+							})
+						})
+					}))
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 			})

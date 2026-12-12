@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/gpu/headless"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -19,9 +22,52 @@ import (
 	"github.com/alexus282/ByeByeRKN-Windows/awg"
 	"github.com/alexus282/ByeByeRKN-Windows/engine"
 	"github.com/alexus282/ByeByeRKN-Windows/store"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 const testScale = 1.25 // 120 DPI, a common laptop setting
+
+type retryBackend struct{ Backend }
+
+func (retryBackend) Running() bool { return true }
+
+func TestRetryMessage(t *testing.T) {
+	defer i18n.Set("ru")
+	for _, lang := range []string{"ru", "en", "fa"} {
+		i18n.Set(lang)
+		u := newTestUI(t)
+		u.be = retryBackend{u.be}
+		u.status = engine.Status{State: engine.Failed, Text: "Нет доступа к VPN-адаптеру. Проверьте права службы или запустите portable от администратора."}
+		u.updates.version = "0.10.0"
+		snap := u.snapshot()
+		if snap.phase != phaseRetrying || phaseLabel(snap) != u.status.Text {
+			t.Fatal("tray lost cause while retrying")
+		}
+		save(t, render(t, u, 360, 560), "retry-"+lang)
+	}
+}
+
+func TestLocalizedScreens(t *testing.T) {
+	defer i18n.Set("ru")
+	for _, lang := range []string{"ru", "en", "fa"} {
+		i18n.Set(lang)
+		u := newTestUI(t)
+		u.status = engine.Status{State: engine.Working, Text: "Сканирую QUIC: 12/32, ответили 3"}
+		save(t, render(t, u, 420, 780), "home-"+lang)
+		u.updates.version = "0.10.0"
+		save(t, render(t, u, 360, 560), "home-update-"+lang)
+		u.status = connectedStatus()
+		save(t, render(t, u, 360, 560), "home-node-"+lang)
+		u.tab = tabSettings
+		save(t, render(t, u, 420, 780), "settings-"+lang)
+		save(t, render(t, u, 420, 1550), "settings-update-"+lang)
+		u.settings.showAdvanced = true
+		save(t, render(t, u, 360, 560), "settings-small-"+lang)
+		u.settings.language.Open()
+		save(t, render(t, u, 360, 560), "language-menu-"+lang)
+	}
+}
 
 func newTestUI(t *testing.T) *UI {
 	t.Helper()
@@ -43,11 +89,12 @@ func render(t *testing.T, u *UI, widthDp, heightDp int) *image.RGBA {
 	}
 	defer win.Release()
 	now := time.Now()
+	var router input.Router
 	ops := new(op.Ops)
 	for i := range 3 {
 		ops.Reset()
 		gtx := layout.Context{
-			Ops:         ops,
+			Ops: ops, Source: router.Source(),
 			Metric:      unit.Metric{PxPerDp: testScale, PxPerSp: testScale},
 			Now:         now.Add(time.Duration(i) * time.Second),
 			Constraints: layout.Exact(size),
@@ -98,6 +145,11 @@ func TestScreens(t *testing.T) {
 		prepare       func(u *UI)
 	}{
 		{"home-idle", 420, 780, func(u *UI) {}},
+		{"home-update", 360, 560, func(u *UI) {
+			u.status = connectedStatus()
+			u.updates.version = "0.10.0"
+			u.updateSettings(func(s *store.Settings) { s.Obfuscation = "STUN" })
+		}},
 		{"home-working", 420, 780, func(u *UI) {
 			u.status = engine.Status{State: engine.Working, Text: "Сканирую QUIC: 12/32, ответили 3"}
 		}},
@@ -172,6 +224,14 @@ func TestScreens(t *testing.T) {
 			c.prepare(u)
 			save(t, render(t, u, c.width, c.height), c.name)
 		})
+	}
+}
+
+func TestEndpointPortRange(t *testing.T) {
+	for endpoint, want := range map[string]bool{"example.com:0": false, "127.0.0.1:65536": false, "example.com:1": true, "[::1]:65535": true} {
+		if validEndpoint(endpoint) != want {
+			t.Errorf("wrong validation for %s", endpoint)
+		}
 	}
 }
 
@@ -280,5 +340,77 @@ func TestFormat(t *testing.T) {
 	}
 	if got := overridesText(store.Settings{Obfuscation: "HEAVY"}); got != "Вручную: маскировка Усиленная" {
 		t.Fatal(got)
+	}
+}
+
+func TestSettingsLanguageInput(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())
+	defer i18n.Set("ru")
+	i18n.Set("en")
+	u := newTestUI(t)
+	u.tab = tabSettings
+	var router input.Router
+	gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Constraints: layout.Exact(image.Pt(360, 560)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	frame := func() {
+		gtx.Reset()
+		gtx.Now = time.Now()
+		u.Layout(gtx)
+		router.Frame(gtx.Ops)
+	}
+	click := func(x, y float32) {
+		at := f32.Pt(x, y)
+		router.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at}, pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at})
+		frame()
+	}
+	frame()
+	click(260, 94)
+	if i18n.Language() != "en" || u.modal != nil {
+		t.Fatal("opening should only display the dropdown")
+	}
+	before := u.be.Settings().AutoConnect
+	click(260, 215)
+	if i18n.Language() != "fa" || before != u.be.Settings().AutoConnect {
+		t.Fatal("selection failed or clicked the row behind the dropdown")
+	}
+	click(90, 94)
+	click(90, 143)
+	if i18n.Language() != "ru" {
+		t.Fatalf("RTL selection: got %s", i18n.Language())
+	}
+}
+
+type nextNodeBackend struct {
+	Backend
+	called chan struct{}
+}
+
+func (b nextNodeBackend) NextNode() error { b.called <- struct{}{}; return nil }
+
+func TestHomeNextNode(t *testing.T) {
+	u := newTestUI(t)
+	called := make(chan struct{}, 2)
+	u.be = nextNodeBackend{u.be, called}
+	u.setStatus(connectedStatus())
+	frame := func() {
+		u.Layout(layout.Context{Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Exact(image.Pt(360, 560)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}})
+	}
+	u.home.nextNode.Click()
+	frame()
+	select {
+	case <-called:
+	case <-time.After(time.Second):
+		t.Fatal("button did not request another node")
+	}
+	u.setStatus(engine.Status{State: engine.Working})
+	u.setStatus(connectedStatus())
+	frame()
+	if u.toastText != "Другой узел не найден. Подключено к прежнему." {
+		t.Fatal(u.toastText)
+	}
+	u.updateSettings(func(s *store.Settings) { s.ManualEndpoint = "192.0.2.1:2408" })
+	u.home.nextNode.Click()
+	frame()
+	if u.switchingFrom != "" {
+		t.Fatal("switched away from a manual address")
 	}
 }

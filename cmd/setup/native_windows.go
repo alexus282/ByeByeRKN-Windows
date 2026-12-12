@@ -4,6 +4,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 var (
@@ -81,7 +83,7 @@ func browseForFolder(owner uintptr, initial string) string {
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err == nil {
 		defer windows.CoUninitialize()
 	}
-	title, _ := windows.UTF16PtrFromString("Куда установить ByeByeRKN")
+	title, _ := windows.UTF16PtrFromString(i18n.T("Куда установить ByeByeRKN"))
 	var display [windows.MAX_LONG_PATH]uint16
 	if initial != "" {
 		if name, err := windows.UTF16FromString(initial); err == nil && len(name) < len(display) {

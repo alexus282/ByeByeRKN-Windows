@@ -8,6 +8,8 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"github.com/alexus282/ByeByeRKN-Windows/control"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 // removeService stops and deletes the service. A missing service is not an error: install and
@@ -50,7 +52,7 @@ func createService(exe string) error {
 	defer manager.Disconnect()
 	service, err := manager.CreateService(control.ServiceName, exe, mgr.Config{
 		DisplayName:  control.ServiceTitle,
-		Description:  "Туннель Cloudflare WARP на AmneziaWG. Окно ByeByeRKN управляет им без прав администратора.",
+		Description:  i18n.T("Туннель Cloudflare WARP на AmneziaWG. Окно ByeByeRKN управляет им без прав администратора."),
 		StartType:    mgr.StartAutomatic,
 		ErrorControl: mgr.ErrorNormal,
 	}, "--service")

@@ -8,6 +8,7 @@ package wintunnel
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"os/exec"
@@ -103,6 +104,9 @@ func New(r Runner) *Tunnel {
 	return &Tunnel{Runner: r, pins: make(map[string]physical)}
 }
 
+// ErrDNS distinguishes resolver setup failures from other adapter operations.
+var ErrDNS = errors.New("DNS")
+
 // Configure gives the adapter its addresses, MTU, metric and DNS servers. The metric matters: a
 // route on this interface only wins over an existing VPN's default route when both are counted.
 func (t *Tunnel) Configure(iface, v4, v6 string, mtu int, dns []string) error {
@@ -144,7 +148,10 @@ func (t *Tunnel) Configure(iface, v4, v6 string, mtu int, dns []string) error {
 		}
 	}
 
-	return t.setDNS(iface, dns)
+	if err := t.setDNS(iface, dns); err != nil {
+		return fmt.Errorf("%w: %w", ErrDNS, err)
+	}
+	return nil
 }
 
 // setDNS puts the tunnel's resolvers on its own adapter. IPv4 and IPv6 servers live in separate

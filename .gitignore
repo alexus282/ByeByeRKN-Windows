@@ -9,3 +9,6 @@ cmd/setup/payload/*
 # Local settings and logs never belong in the repository.
 settings.json
 *.log
+
+# Local Go toolchain and dependency cache.
+.tools/

@@ -30,6 +30,7 @@ type Backend interface {
 
 	ExportConfig() (string, error)
 	ApplyWarpPlus(key string) (string, error)
+	NextNode() error
 	ForgetServer() error
 	ResetAccount() error
 	SetSettings(settings store.Settings) error
@@ -63,6 +64,7 @@ func (b *localBackend) DisconnectWait(time.Duration) { b.ctrl.Disconnect() }
 
 func (b *localBackend) ExportConfig() (string, error)            { return b.ctrl.ExportConfig() }
 func (b *localBackend) ApplyWarpPlus(key string) (string, error) { return b.ctrl.ApplyWarpPlus(key) }
+func (b *localBackend) NextNode() error                          { return b.ctrl.NextNode() }
 func (b *localBackend) ForgetServer() error                      { return b.store.ForgetServer() }
 func (b *localBackend) ResetAccount() error {
 	b.ctrl.Disconnect()
@@ -97,7 +99,7 @@ type remoteBackend struct {
 func NewRemote(client *control.Client) Backend {
 	b := &remoteBackend{client: client, online: true}
 	client.SetHandler(b.dispatch)
-	go b.watch(client)
+	go b.watch(client, control.Dial, 2*time.Second)
 	return b
 }
 
@@ -133,51 +135,53 @@ func (b *remoteBackend) dispatch(message control.Message) {
 
 // watch notices a dead pipe and reconnects. The service is restarted by SCM recovery, by an
 // update, or by the user in services.msc; none of that should leave the window unusable.
-func (b *remoteBackend) watch(old *control.Client) {
-	resume := old.Running()
-	<-old.Done()
-	b.mu.Lock()
-	if b.closed || b.client != old {
-		b.mu.Unlock()
-		return
-	}
-	b.online = false
-	onStatus := b.onStatus
-	b.mu.Unlock()
-	if onStatus != nil {
-		onStatus(engine.Status{State: engine.Failed, Text: "Служба ByeByeRKN остановилась. Переподключаюсь…"})
-	}
+func (b *remoteBackend) watch(old *control.Client, dial func(time.Duration) (*control.Client, error), retry time.Duration) {
 	for {
+		<-old.Done()
+		// The user may have connected or disconnected since this pipe was opened.
+		resume := old.Running()
 		b.mu.Lock()
-		closed := b.closed
-		b.mu.Unlock()
-		if closed {
-			return
-		}
-		time.Sleep(2 * time.Second)
-		client, err := control.Dial(2 * time.Second)
-		if err != nil {
-			continue
-		}
-		b.mu.Lock()
-		if b.closed {
+		if b.closed || b.client != old {
 			b.mu.Unlock()
-			client.Close()
 			return
 		}
-		b.client = client
-		b.online = true
+		b.online = false
+		onStatus := b.onStatus
 		b.mu.Unlock()
-		client.SetHandler(b.dispatch)
-		// Dial already consumed the hello, so deliver the state it carried.
-		b.dispatch(control.Message{Type: control.MsgStatus, Status: ptrStatus(client.Status())})
-		b.dispatch(control.Message{Type: control.MsgTraffic, Traffic: ptrTraffic(client.Traffic())})
-		if resume && !client.Running() {
-			// The service was updated or recovered while the window was open: keep the user's
-			// VPN intent instead of silently leaving it disconnected.
-			client.Connect()
+		if onStatus != nil {
+			onStatus(engine.Status{State: engine.Failed, Text: "Служба ByeByeRKN остановилась. Переподключаюсь…"})
 		}
-		return
+		for {
+			time.Sleep(retry)
+			b.mu.Lock()
+			closed := b.closed
+			b.mu.Unlock()
+			if closed {
+				return
+			}
+			client, err := dial(2 * time.Second)
+			if err != nil {
+				continue
+			}
+			b.mu.Lock()
+			if b.closed {
+				b.mu.Unlock()
+				client.Close()
+				return
+			}
+			b.client = client
+			b.online = true
+			b.mu.Unlock()
+			client.SetHandler(b.dispatch)
+			// Dial already consumed the hello, so deliver the state it carried.
+			b.dispatch(control.Message{Type: control.MsgStatus, Status: ptrStatus(client.Status())})
+			b.dispatch(control.Message{Type: control.MsgTraffic, Traffic: ptrTraffic(client.Traffic())})
+			if resume && !client.Running() {
+				client.Connect()
+			}
+			old = client
+			break
+		}
 	}
 }
 
@@ -261,6 +265,13 @@ func (b *remoteBackend) ApplyWarpPlus(key string) (string, error) {
 		return client.ApplyWarpPlus(key)
 	}
 	return "", errOffline
+}
+
+func (b *remoteBackend) NextNode() error {
+	if client, online := b.current(); online {
+		return client.NextNode()
+	}
+	return errOffline
 }
 
 func (b *remoteBackend) ForgetServer() error {

@@ -8,6 +8,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -16,6 +17,8 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 type (
@@ -288,7 +291,8 @@ func field(gtx C, th *material.Theme, ed *widget.Editor, hint string, invalid bo
 		return widget.Border{Color: border, CornerRadius: 14, Width: 1.5}.Layout(gtx, func(gtx C) D {
 			return layout.Inset{Left: 16, Right: 16, Top: 13, Bottom: 13}.Layout(gtx, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				e := material.Editor(th, ed, hint)
+				gtx.Locale.Direction = system.LTR
+				e := material.Editor(th, ed, i18n.T(hint))
 				e.Color = textPrimary
 				e.HintColor = textQuaternary
 				e.SelectionColor = fade(brand, 0.35)

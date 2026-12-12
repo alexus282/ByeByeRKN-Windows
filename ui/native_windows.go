@@ -9,6 +9,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 var (
@@ -132,9 +134,9 @@ func saveFileDialog(owner uintptr, name, content string) (string, error) {
 	buffer := make([]uint16, windows.MAX_LONG_PATH)
 	initial, _ := windows.UTF16FromString(name)
 	copy(buffer, initial)
-	filter := utf16List("Конфиг AmneziaWG (*.conf)", "*.conf", "Все файлы", "*.*")
+	filter := utf16List(i18n.T("Конфиг AmneziaWG (*.conf)"), "*.conf", i18n.T("Все файлы"), "*.*")
 	ext, _ := windows.UTF16PtrFromString("conf")
-	title, _ := windows.UTF16PtrFromString("Сохранить конфиг")
+	title, _ := windows.UTF16PtrFromString(i18n.T("Сохранить конфиг"))
 	var dir *uint16
 	if home, err := os.UserHomeDir(); err == nil {
 		dir, _ = windows.UTF16PtrFromString(filepath.Join(home, "Desktop"))

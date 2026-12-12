@@ -9,6 +9,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 // logScreen explains what the search is doing: the same lines a support request needs.
@@ -89,7 +91,7 @@ func logText(lines []logLine) string {
 	for _, line := range lines {
 		b.WriteString(line.at.Format("15:04:05"))
 		b.WriteString("  ")
-		b.WriteString(line.text)
+		b.WriteString(i18n.T(line.text))
 		b.WriteString("\r\n")
 	}
 	return b.String()

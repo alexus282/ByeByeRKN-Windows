@@ -1,6 +1,7 @@
 package install
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,13 @@ type Options struct {
 	Dir       string
 	SourceDir string
 	Version   string
+	Choices
+}
+
+// Choices contains only the persistent wizard options. SourceDir points to
+// a temporary payload and must never be reused by an upgrade.
+type Choices struct {
+	Launch    bool
 	StartMenu bool
 	Desktop   bool
 	Autostart bool
@@ -100,7 +108,9 @@ func Install(opts Options) (string, error) {
 	if opts.Autostart {
 		createShortcut(AutostartShortcut(), target)
 	}
-	writeUninstallEntry(opts.Version, target, dir)
+	if err := writeUninstallEntry(opts.Version, target, dir, opts.Choices); err != nil {
+		return "", fmt.Errorf("не удалось сохранить параметры установки: %w", err)
+	}
 	return target, nil
 }
 
@@ -117,18 +127,22 @@ func Uninstall(removeData bool) error {
 		return fmt.Errorf("удалить службу: %w", err)
 	}
 	if removeData {
-		if err := os.RemoveAll(DataDir()); err != nil {
+		if err := removeDataFiles(DataDir(), true); err != nil {
 			return err
 		}
 		// The installer copied (not moved) the portable settings; an uninstall that promises to
 		// forget the account must not leave that copy behind.
 		if userSettings, err := store.DefaultPath(); err == nil {
-			os.RemoveAll(filepath.Dir(userSettings))
+			if err := removeDataFiles(filepath.Dir(userSettings), false); err != nil {
+				return err
+			}
 		}
+	}
+	if err := removeInstallDir(dir); err != nil {
+		return err
 	}
 	removeShortcuts()
 	registry.DeleteKey(registry.LOCAL_MACHINE, uninstallKey)
-	removeInstallDir(dir)
 	return nil
 }
 
@@ -138,34 +152,87 @@ func removeShortcuts() {
 	os.Remove(AutostartShortcut())
 }
 
-// removeInstallDir deletes everything now, including the running uninstaller: a running image can
-// be renamed but not deleted, so the exe moves to TEMP and a tiny cmd removes it after exit.
-func removeInstallDir(dir string) {
+// A user can choose an existing folder. Only remove known files, never a
+// directory tree or a directory masquerading as a file.
+func removeFile(path string) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return nil
+	}
+	return os.Remove(path)
+}
+
+func removeDataFiles(dir string, machine bool) error {
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+		return os.ErrInvalid
+	}
+	names := []string{"settings.json", "settings.json.tmp", "catalog.json", "catalog.json.tmp", "catalog.json.sig", "catalog.json.sig.tmp"}
+	if machine {
+		names = append(names, "client.sid", "service.log", "service-error.log")
+	} else {
+		names = append(names, "language", "updates.json")
+	}
+	for _, name := range names {
+		if err := removeFile(filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	os.Remove(dir) // Only succeeds when empty.
+	return nil
+}
+
+func removeInstallDir(dir string) error {
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+		return os.ErrInvalid
+	}
 	exe := ExeIn(dir)
-	entries, _ := os.ReadDir(dir)
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			os.Remove(filepath.Join(dir, entry.Name()))
+	if err := removeFile(filepath.Join(dir, "wintun.dll")); err != nil {
+		return err
+	}
+	if err := removeFile(exe); err == nil {
+		os.Remove(dir)
+		return nil
+	}
+	// A running image can be renamed but not deleted. Use a private temporary
+	// folder so a pre-existing file at the destination is never overwritten.
+	// TEMP can be on a different volume. Fall back to the installation directory.
+	var moveErr error
+	for _, parent := range []string{"", dir} {
+		temp, err := os.MkdirTemp(parent, "ByeByeRKN-uninstall-")
+		if err != nil {
+			moveErr = err
+			continue
 		}
-	}
-	if os.Remove(dir) == nil {
-		return
-	}
-	moved := filepath.Join(os.TempDir(), fmt.Sprintf("ByeByeRKN-uninstall-%d.exe", os.Getpid()))
-	// The window was asked to quit; give it up to ten seconds to release the image.
-	for range 20 {
-		if err := os.Rename(exe, moved); err == nil {
-			os.RemoveAll(dir)
-			cmd := exec.Command("cmd.exe", "/c", fmt.Sprintf("timeout /t 10 /nobreak >nul & del /q \"%s\"", moved))
-			cmd.SysProcAttr = &sysprocHide
-			cmd.Start()
-			return
+		moved := ExeIn(temp)
+		if moveErr = os.Rename(exe, moved); moveErr == nil {
+			os.Remove(dir)
+			return scheduleRemoval(moved, temp)
 		}
-		time.Sleep(500 * time.Millisecond)
+		os.Remove(temp)
 	}
-	// Renaming failed too: Windows deletes the folder at the next boot.
-	from, _ := windows.UTF16PtrFromString(exe)
-	windows.MoveFileEx(from, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
+	// Never queue the original filename: a reinstall before reboot would lose it.
+	return moveErr
+}
+
+func scheduleRemoval(exe, dir string) error {
+	from, err := windows.UTF16PtrFromString(exe)
+	if err != nil {
+		return err
+	}
+	if err := windows.MoveFileEx(from, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT); err != nil {
+		return err
+	}
+	// Windows will remove the directory only if empty at reboot.
+	if path, err := windows.UTF16PtrFromString(dir); err == nil {
+		windows.MoveFileEx(path, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
+	}
+	return nil
 }
 
 func samePath(a, b string) bool {
@@ -271,7 +338,7 @@ func createShortcut(link, target string) {
 		return
 	}
 	script := fmt.Sprintf(
-		`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Description='Cloudflare WARP на AmneziaWG';$s.Save()`,
+		`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('%s');$s.TargetPath='%s';$s.WorkingDirectory='%s';$s.Description='Cloudflare WARP / AmneziaWG';$s.Save()`,
 		quotePowerShell(link), quotePowerShell(target), quotePowerShell(filepath.Dir(target)))
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script)
 	cmd.SysProcAttr = &sysprocHide
@@ -282,20 +349,27 @@ func quotePowerShell(path string) string {
 	return strings.ReplaceAll(path, "'", "''")
 }
 
-func writeUninstallEntry(version, exe, dir string) {
+func writeUninstallEntry(version, exe, dir string, choices Choices) error {
 	key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, uninstallKey, registry.WRITE)
 	if err != nil {
-		return
+		return err
 	}
 	defer key.Close()
 	key.SetStringValue("DisplayName", "ByeByeRKN")
 	key.SetStringValue("DisplayVersion", version)
 	key.SetStringValue("Publisher", "ByeByeRKN")
-	key.SetStringValue("InstallLocation", dir)
+	if err := key.SetStringValue("InstallLocation", dir); err != nil {
+		return err
+	}
 	key.SetStringValue("DisplayIcon", exe+",0")
 	key.SetStringValue("UninstallString", `"`+exe+`" --uninstall`)
 	key.SetStringValue("QuietUninstallString", `"`+exe+`" --uninstall --quiet`)
 	key.SetStringValue("URLInfoAbout", "https://github.com/alexus282/ByeByeRKN-Windows")
 	key.SetDWordValue("NoModify", 1)
 	key.SetDWordValue("NoRepair", 1)
+	data, err := json.Marshal(choices)
+	if err != nil {
+		return err
+	}
+	return key.SetStringValue("SetupOptions", string(data))
 }

@@ -301,6 +301,11 @@ func (c *Client) ApplyWarpPlus(key string) (string, error) {
 	return message.Text, nil
 }
 
+func (c *Client) NextNode() error {
+	_, err := c.request(CmdNextNode, 5*time.Second, nil)
+	return err
+}
+
 func (c *Client) ForgetServer() error {
 	_, err := c.request(CmdForget, 10*time.Second, nil)
 	return err

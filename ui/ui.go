@@ -20,10 +20,12 @@ import (
 
 	"github.com/alexus282/ByeByeRKN-Windows/engine"
 	"github.com/alexus282/ByeByeRKN-Windows/store"
+
+	"github.com/alexus282/ByeByeRKN-Windows/i18n"
 )
 
 // Version is set by build.ps1 from the Android app's versionName.
-var Version = "0.1.0"
+var Version = "0.2.0"
 
 const (
 	tabHome = iota
@@ -63,17 +65,19 @@ type UI struct {
 	be   Backend
 	host host
 
-	mu       sync.Mutex
-	status   engine.Status
-	traffic  engine.Traffic
-	logs     []logLine
-	pending  []func()
-	stopping bool
+	mu            sync.Mutex
+	status        engine.Status
+	traffic       engine.Traffic
+	logs          []logLine
+	pending       []func()
+	stopping      bool
+	switchingFrom string
 
 	tab      int
 	nav      [3]widget.Clickable
 	home     homeScreen
 	settings settingsScreen
+	updates  updateState
 	log      logScreen
 	modal    *modal
 
@@ -108,8 +112,15 @@ func (u *UI) post(f func()) {
 func (u *UI) setStatus(status engine.Status) {
 	u.mu.Lock()
 	u.status = status
+	if status.State == engine.Connected && u.switchingFrom != "" {
+		if status.Endpoint == u.switchingFrom {
+			u.pending = append(u.pending, func() { u.toast("Другой узел не найден. Подключено к прежнему.") })
+		}
+		u.switchingFrom = ""
+	}
 	if status.State == engine.Idle {
 		u.stopping = false
+		u.switchingFrom = ""
 	}
 	u.mu.Unlock()
 	u.invalidate()
@@ -185,6 +196,24 @@ func (u *UI) toggle() {
 	}()
 }
 
+func (u *UI) findAnotherNode(endpoint string) {
+	u.mu.Lock()
+	if u.stopping || u.switchingFrom != "" || u.status.State != engine.Connected || u.status.Endpoint != endpoint {
+		u.mu.Unlock()
+		return
+	}
+	u.switchingFrom = endpoint
+	u.mu.Unlock()
+	go func() {
+		if err := u.be.NextNode(); err != nil {
+			u.mu.Lock()
+			u.switchingFrom = ""
+			u.mu.Unlock()
+			u.post(func() { u.toast(err.Error()) })
+		}
+	}()
+}
+
 func (u *UI) toast(text string) {
 	u.toastText = text
 	u.toastAt = time.Now()
@@ -201,6 +230,15 @@ func (u *UI) updateSettings(change func(*store.Settings)) {
 
 // Layout draws one frame.
 func (u *UI) Layout(gtx C) D {
+	if u.tab == tabSettings && u.modal == nil {
+		if code := u.settings.language.Update(gtx); code != "" {
+			if err := i18n.Save(code); err != nil {
+				u.toast("Не удалось сохранить язык: " + err.Error())
+			}
+			u.invalidate()
+		}
+	}
+	gtx.Locale = i18n.Locale()
 	u.mu.Lock()
 	pending := u.pending
 	u.pending = nil

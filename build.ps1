@@ -10,7 +10,7 @@ $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 # The Windows port is released independently of the Android app; its version lives in VERSION.
-$version = '0.1.0'
+$version = '0.2.0'
 $versionFile = Join-Path $root 'VERSION'
 if (Test-Path $versionFile) { $version = (Get-Content $versionFile -Raw).Trim() }
 
