@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/alexus282/ByeByeRKN-Windows/releases/latest"><b>Скачать последний опубликованный установщик</b></a>
+  <a href="https://github.com/alexus282/ByeByeRKN-Windows/releases/latest/download/ByeByeRKN-Setup.exe"><b>Скачать последний опубликованный установщик</b></a>
   · Windows 10/11 x64 · UAC один раз при установке
 </p>
 
@@ -29,9 +29,9 @@
 Amnezia: тёмные поверхности, бирюзовый акцент, светящееся кольцо подключения, карточки настроек и
 нижняя навигация.
 
-![Главная](docs/screenshots/home-connected.png)
-![Настройки](docs/screenshots/settings.png)
-![Установка](docs/screenshots/setup-form.png)
+![Главная](docs/screenshots/0.2.0/ru/home-connected.png)
+![Настройки](docs/screenshots/0.2.0/ru/settings.png)
+![Установка](docs/screenshots/0.2.0/ru/setup-form.png)
 
 В 0.2.0 добавлены русский, английский и фарси. При первом запуске язык определяется по Windows
 (для остальных языков — английский). Выберите язык в выпадающем списке вверху установщика

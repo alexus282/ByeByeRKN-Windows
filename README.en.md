@@ -12,16 +12,16 @@
 
 <p align="center"><b>0.2.0</b>. Windows port of the <a href="https://github.com/alexus282/ByeByeRKN">ByeByeRKN Android app</a>.</p>
 
-<p align="center"><a href="https://github.com/alexus282/ByeByeRKN-Windows/releases/latest"><b>Download the latest published installer</b></a> · Windows 10/11 x64 · One UAC prompt during installation</p>
+<p align="center"><a href="https://github.com/alexus282/ByeByeRKN-Windows/releases/latest/download/ByeByeRKN-Setup.exe"><b>Download the latest published installer</b></a> · Windows 10/11 x64 · One UAC prompt during installation</p>
 
 A Cloudflare WARP client using AmneziaWG, with a desktop window, tray icon and Windows service.
 Written in Go; tunnel core: `github.com/amnezia-vpn/amneziawg-go`; UI: `gioui.org` (custom rendering, D3D11, no CGO). The design follows the Android app's Amnezia style: dark surfaces, cyan accents, a glowing connection ring, settings cards and bottom navigation.
 
-![Home](docs/screenshots/home-connected.png)
-![Settings](docs/screenshots/settings.png)
-![Setup](docs/screenshots/setup-form.png)
+![Home](docs/screenshots/0.2.0/en/home-connected.png)
+![Settings](docs/screenshots/0.2.0/en/settings.png)
+![Setup](docs/screenshots/0.2.0/en/setup-form.png)
 
-Screenshots may show the Russian interface. Version 0.2.0 adds Russian, English and Persian. The initial language follows Windows and defaults to English for other languages. Choose a language from the dropdown at the top of Setup or under **Settings → Interface language** in the app. The selection is saved per user and shared by Setup and the app. You can also launch either executable with `--lang=ru`, `--lang=en` or `--lang=fa` for a temporary override.
+Version 0.2.0 adds Russian, English and Persian. The initial language follows Windows and defaults to English for other languages. Choose a language from the dropdown at the top of Setup or under **Settings → Interface language** in the app. The selection is saved per user and shared by Setup and the app. You can also launch either executable with `--lang=ru`, `--lang=en` or `--lang=fa` for a temporary override.
 
 ## Features
 

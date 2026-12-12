@@ -59,9 +59,14 @@ func TestLocalizedScreens(t *testing.T) {
 		save(t, render(t, u, 360, 560), "home-update-"+lang)
 		u.status = connectedStatus()
 		save(t, render(t, u, 360, 560), "home-node-"+lang)
+		u.updates.version = ""
+		u.traffic = engine.Traffic{Rx: 18 << 20, Tx: 2<<20 + 300<<10}
+		save(t, render(t, u, 420, 780), "home-connected-"+lang)
 		u.tab = tabSettings
 		save(t, render(t, u, 420, 780), "settings-"+lang)
+		u.updates.version = "0.10.0"
 		save(t, render(t, u, 420, 1550), "settings-update-"+lang)
+		u.updates.version = ""
 		u.settings.showAdvanced = true
 		save(t, render(t, u, 360, 560), "settings-small-"+lang)
 		u.settings.language.Open()
